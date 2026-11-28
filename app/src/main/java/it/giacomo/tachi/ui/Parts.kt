@@ -41,18 +41,18 @@ import it.giacomo.tachi.R
 
 /** Logo in alto a sinistra: simbolo sportivo e scritta inclinata. */
 @Composable
-fun LogoRow(modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Image(painterResource(R.drawable.logo_mark), contentDescription = "Tachimetro", modifier = Modifier.size(36.dp))
+fun LogoRow(modifier: Modifier = Modifier, small: Boolean = false) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp)) {
+        Image(painterResource(R.drawable.logo_mark), contentDescription = "Tachimetro", modifier = Modifier.size(if (small) 30.dp else 36.dp))
         Text(
             buildAnnotatedString {
                 append("TACHI")
-                withStyle(SpanStyle(color = Col.amber)) { append("METRO") }
+                withStyle(SpanStyle(color = Col.amberInk)) { append("METRO") }
             },
             style = TextStyle(
                 fontFamily = Grotesk,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
+                fontSize = if (small) 13.sp else 15.sp,
                 letterSpacing = 0.06.em,
                 color = Col.text,
                 textGeometricTransform = TextGeometricTransform(skewX = -0.18f),
@@ -87,7 +87,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
 fun OutlineButton(
     text: String,
     modifier: Modifier = Modifier,
-    color: Color = Col.amber,
+    color: Color = Col.amberInk,
     borderColor: Color = color,
     minHeight: Dp = 52.dp,
     onClick: () -> Unit,
@@ -147,7 +147,7 @@ fun Panel(modifier: Modifier = Modifier, borderColor: Color = Col.border, conten
 fun StepDots(step: Int, total: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(total) { i ->
-            Box(Modifier.width(24.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (i < step) Col.amber else Color(0xFF2C333E)))
+            Box(Modifier.width(24.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (i < step) Col.amber else Col.track))
         }
         Spacer(Modifier.width(4.dp))
         Text("Passo $step di $total", style = Type.itemSub)

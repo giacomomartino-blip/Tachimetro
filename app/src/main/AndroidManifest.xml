@@ -9,7 +9,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
+    <!-- Posizione: mappa, velocità, alba e tramonto per il tema. Usata solo con l'app aperta e visibile -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
+
+    <!-- Per mostrare nella barra le app installate e aprirle -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -20,8 +32,13 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.Tachi">
 
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}" />
+
         <activity
             android:name=".ui.MainActivity"
+            android:resizeableActivity="true"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"

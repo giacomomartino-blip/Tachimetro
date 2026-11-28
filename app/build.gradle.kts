@@ -13,6 +13,13 @@ val keyProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Chiave di Google Maps: dal segreto MAPS_API_KEY di GitHub, oppure dal file maps.properties sul PC.
+val mapsProps = Properties().apply {
+    val f = file("maps.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val mapsKey: String = (System.getenv("MAPS_API_KEY") ?: "").ifBlank { mapsProps.getProperty("MAPS_API_KEY", "") }
+
 val runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
@@ -25,7 +32,13 @@ android {
         minSdk = 31
         targetSdk = 35
         versionCode = runNumber
-        versionName = "1.0.$runNumber"
+        versionName = "1.1.$runNumber"
+        manifestPlaceholders["MAPS_API_KEY"] = mapsKey
+        buildConfigField("boolean", "HAS_MAPS_KEY", mapsKey.isNotBlank().toString())
+        // il Samsung è a 64 bit: niente librerie per processori vecchi, l'APK è più leggero
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     signingConfigs {
@@ -47,6 +60,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures {
         compose = true
@@ -79,6 +93,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // mappa di Google: la stessa che servirà per il navigatore nel modulo 4
+    implementation("com.google.android.libraries.navigation:navigation:7.6.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")

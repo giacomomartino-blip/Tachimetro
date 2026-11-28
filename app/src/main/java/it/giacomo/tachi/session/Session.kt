@@ -78,6 +78,12 @@ object Session {
     private val _closed = MutableStateFlow(false)
     val closed: StateFlow<Boolean> = _closed.asStateFlow()
 
+    /** App aperte dalla barra durante questa sessione: hanno il punto ambra. */
+    val openedApps = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Messaggio sulla mappa quando non è disponibile; null = tutto a posto. */
+    val mapProblem = MutableStateFlow<String?>(null)
+
     /** Vero mentre il servizio con la notifica fissa è in esecuzione. */
     val serviceRunning = MutableStateFlow(false)
 
@@ -98,6 +104,7 @@ object Session {
     /** Nuova apertura dell'app. */
     fun opened() {
         _closed.value = false
+        openedApps.value = emptySet()
         _state.value = SessionState()
     }
 

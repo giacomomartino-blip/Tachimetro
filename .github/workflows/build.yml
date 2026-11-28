@@ -44,11 +44,12 @@ jobs:
           echo "KEYSTORE_FILE=$RUNNER_TEMP/tachimetro.keystore" >> "$GITHUB_ENV"
 
       # Prima le prove automatiche delle regole: se una fallisce, niente APK
-      - name: Prove automatiche del modulo Base
+      - name: Prove automatiche delle regole
         run: gradle testReleaseUnitTest --no-daemon --stacktrace
 
       - name: Compila l'APK firmato
         env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -69,11 +70,11 @@ jobs:
         with:
           tag_name: nuova-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: Tachimetro nuova app, modulo Base, build ${{ github.run_number }}
+          name: Tachimetro nuova app, moduli Base e Cruscotto, build ${{ github.run_number }}
           make_latest: false
           prerelease: true
           body: |
-            Nuova app Tachimetro, riscritta da zero. Modulo Base, modalità guidatore.
+            Nuova app Tachimetro, riscritta da zero. Moduli Base e Cruscotto, modalità guidatore.
             Prima di installarla disinstalla la vecchia Tachimetro, perché hanno lo stesso nome.
             Apri `Tachimetro-nuova-${{ github.run_number }}.apk` dal telefono e consenti l'installazione da questa fonte.
           files: Tachimetro-nuova-*.apk
