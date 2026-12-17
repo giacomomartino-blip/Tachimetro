@@ -91,19 +91,30 @@ object MapController {
         initializing = false
     }
 
-    /** Segue l'auto con il nord in alto e il traffico acceso. */
+    /**
+     * Segue l'auto con il nord in alto e il traffico acceso.
+     * Funziona solo con il navigatore pronto: prima Google lo rifiuta, quindi qui non si fa nulla
+     * e ci pensa onNavigatorReady a richiamarla.
+     */
     private fun follow() {
         val v = view ?: return
+        if (navigator == null) return
         try {
             v.getMapAsync { map ->
-                map.isTrafficEnabled = true
-                map.followMyLocation(GoogleMap.CameraPerspective.TOP_DOWN_NORTH_UP)
-                map.setOnCameraMoveStartedListener { reason ->
-                    // spostata con il dito: dopo 10 secondi torna centrata sull'auto
-                    if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
-                        main.removeCallbacks(recenter)
-                        main.postDelayed(recenter, 10_000)
+                // la risposta arriva dopo: il navigatore potrebbe essere stato liberato nel frattempo
+                if (navigator == null) return@getMapAsync
+                try {
+                    map.isTrafficEnabled = true
+                    map.followMyLocation(GoogleMap.CameraPerspective.TOP_DOWN_NORTH_UP)
+                    map.setOnCameraMoveStartedListener { reason ->
+                        // spostata con il dito: dopo 10 secondi torna centrata sull'auto
+                        if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
+                            main.removeCallbacks(recenter)
+                            main.postDelayed(recenter, 10_000)
+                        }
                     }
+                } catch (e: Exception) {
+                    Session.mapProblem.value = "La mappa non riesce a seguire l'auto: riprova tra poco."
                 }
             }
         } catch (e: Exception) {
