@@ -51,7 +51,8 @@ fun rememberLiveLocation(enabled: Boolean, permissionKey: Any): State<LiveLoc?> 
         val lm = context.getSystemService(LocationManager::class.java)
         if (!enabled || lm == null || !hasLocationPermission(context)) return@DisposableEffect onDispose { }
         val listener = LocationListener { l ->
-            val kmh = if (l.hasSpeed()) (l.speed * 3.6f).roundToInt().let { if (it < 3) 0 else it } else null
+            // sotto i 5 km/h è il piccolo errore naturale del GPS: da fermo deve restare a 0
+            val kmh = if (l.hasSpeed()) (l.speed * 3.6f).roundToInt().let { if (it < 5) 0 else it } else null
             state.value = LiveLoc(l.latitude, l.longitude, kmh)
             lastFix.value = System.currentTimeMillis()
         }
