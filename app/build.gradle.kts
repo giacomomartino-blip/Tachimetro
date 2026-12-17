@@ -95,6 +95,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // mappa di Google: la stessa che servirà per il navigatore nel modulo 4
     implementation("com.google.android.libraries.navigation:navigation:7.6.0")
+    // come nella vecchia app, dove la mappa funzionava: servizi di posizione di Google
+    implementation("com.google.android.gms:play-services-location:21.3.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     testImplementation("junit:junit:4.13.2")

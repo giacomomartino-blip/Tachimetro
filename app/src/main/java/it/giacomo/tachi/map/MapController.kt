@@ -128,9 +128,9 @@ object MapController {
                     else -> {}
                 }
             }
+            // aggiungendo l'osservatore Android ripete da solo gli eventi già passati (avvio e ripresa):
+            // chiamarli anche a mano li farebbe partire due volte
             lifecycle.addObserver(obs)
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) v.onStart()
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) v.onResume()
             onDispose {
                 lifecycle.removeObserver(obs)
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) v.onPause()

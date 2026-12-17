@@ -68,6 +68,7 @@ class DriveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        it.giacomo.tachi.data.CrashLog.install(this)
         Prefs.load(this)
         createChannel()
         startForeground(NOTIFICATION_ID, buildNotification(Session.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)

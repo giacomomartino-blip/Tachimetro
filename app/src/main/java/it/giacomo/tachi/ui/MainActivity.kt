@@ -40,6 +40,7 @@ import it.giacomo.tachi.BuildConfig
 import it.giacomo.tachi.car.CarLink
 import it.giacomo.tachi.data.Apps
 import it.giacomo.tachi.data.Car
+import it.giacomo.tachi.data.CrashLog
 import it.giacomo.tachi.data.Prefs
 import it.giacomo.tachi.map.MapController
 import it.giacomo.tachi.service.DriveService
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         enableEdgeToEdge()
         hideSystemBars()
         Prefs.load(this)
@@ -217,6 +219,23 @@ class MainActivity : ComponentActivity() {
         }
 
         CompositionLocalProvider(LocalPal provides if (dark) NightPal else DayPal) {
+            // se l'ultima volta l'app si è chiusa per un errore, prima di tutto mostro il motivo
+            var crash by remember { mutableStateOf(CrashLog.read(this@MainActivity)) }
+            val report = crash
+            if (report != null) {
+                CrashScreen(
+                    report,
+                    onCopy = {
+                        val cm = getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Errore Tachimetro", report))
+                    },
+                    onContinue = {
+                        CrashLog.clear(this@MainActivity)
+                        crash = null
+                    },
+                )
+                return@CompositionLocalProvider
+            }
             // ---- configurazione guidata, o permesso Bluetooth tolto dopo, o permesso posizione mai chiesto ----
             var setupStep by rememberSaveable { mutableIntStateOf(1) }
             if (!setupDone || !hasBt || (!hasLoc && !locPromptDone)) {
