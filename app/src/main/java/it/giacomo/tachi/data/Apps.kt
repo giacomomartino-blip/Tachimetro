@@ -1,11 +1,11 @@
 package it.giacomo.tachi.data
 
-import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.graphics.drawable.toBitmap
 import it.giacomo.tachi.session.Session
+import it.giacomo.tachi.ui.MainActivity
 
 /** Un'app installata che si può mettere nella barra. */
 data class AppInfo(val packageName: String, val label: String, val icon: Bitmap?)
@@ -39,19 +39,57 @@ object Apps {
         }
     }
 
-    /**
-     * Apre l'app accanto a Tachimetro, in schermo diviso. Se il telefono non lo consente
-     * in quel momento, l'app si apre a tutto schermo.
-     */
+    /** Nomi delle app con un'icona nella Home, senza icone: per capire i comandi a voce. */
+    fun labels(context: Context): List<Pair<String, String>> {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return try {
+            pm.queryIntentActivities(intent, 0)
+                .filter { it.activityInfo.packageName != context.packageName }
+                .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                .distinctBy { it.first }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun label(context: Context, pkg: String): String? = try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Apre l'app a tutto schermo. Si torna al cruscotto con il pulsante fisso o con «Ehi Tachi, cruscotto». */
     fun launch(context: Context, pkg: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
-            context.startActivity(intent, ActivityOptions.makeBasic().toBundle())
+            context.startActivity(intent)
             Session.openedApps.value = Session.openedApps.value + pkg
+            Session.frontApp.value = pkg
             true
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** Riporta davanti Tachimetro, sul cruscotto o sulla pagina [page] ("status", "settings"). */
+    fun showDashboard(context: Context, page: String = "home") {
+        Session.navRequest.value = page
+        try {
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        } catch (e: Exception) {
+        }
+    }
+
+    /** «Chiudi»: l'app non si può chiudere davvero, ma il cruscotto torna davanti e il punto ambra sparisce. */
+    fun closed(context: Context, pkg: String?) {
+        if (pkg != null) Session.openedApps.value = Session.openedApps.value - pkg
+        if (Session.frontApp.value == pkg || pkg == null) Session.frontApp.value = null
+        showDashboard(context)
     }
 }

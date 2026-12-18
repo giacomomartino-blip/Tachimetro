@@ -47,6 +47,16 @@ jobs:
       - name: Prove automatiche delle regole
         run: gradle testReleaseUnitTest --no-daemon --stacktrace
 
+      # Modello italiano per riconoscere «Ehi Tachi» sul telefono, senza internet (licenza Apache 2.0)
+      - name: Scarica il modello vocale italiano
+        run: |
+          curl -L --fail --retry 3 -o "$RUNNER_TEMP/model.zip" https://alphacephei.com/vosk/models/vosk-model-small-it-0.22.zip
+          unzip -q "$RUNNER_TEMP/model.zip" -d "$RUNNER_TEMP"
+          mkdir -p app/src/main/assets
+          rm -rf app/src/main/assets/model-it
+          mv "$RUNNER_TEMP/vosk-model-small-it-0.22" app/src/main/assets/model-it
+          echo "small-it-0.22" > app/src/main/assets/model-it/uuid
+
       - name: Compila l'APK firmato
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
@@ -70,11 +80,11 @@ jobs:
         with:
           tag_name: nuova-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: Tachimetro nuova app, moduli Base e Cruscotto, build ${{ github.run_number }}
+          name: Tachimetro nuova app, moduli Base, Cruscotto e Voce, build ${{ github.run_number }}
           make_latest: false
           prerelease: true
           body: |
-            Nuova app Tachimetro, riscritta da zero. Moduli Base e Cruscotto, modalità guidatore.
+            Nuova app Tachimetro, riscritta da zero. Moduli Base, Cruscotto e Voce, modalità guidatore.
             Prima di installarla disinstalla la vecchia Tachimetro, perché hanno lo stesso nome.
             Apri `Tachimetro-nuova-${{ github.run_number }}.apk` dal telefono e consenti l'installazione da questa fonte.
           files: Tachimetro-nuova-*.apk

@@ -87,6 +87,15 @@ object Session {
     /** Vero mentre il servizio con la notifica fissa è in esecuzione. */
     val serviceRunning = MutableStateFlow(false)
 
+    /** Vero mentre la schermata di Tachimetro è visibile; falso quando davanti c'è un'altra app. */
+    val uiVisible = MutableStateFlow(false)
+
+    /** L'ultima app aperta dalla barra o a voce: è quella che «chiudi» senza nome chiude. */
+    val frontApp = MutableStateFlow<String?>(null)
+
+    /** Pagina da mostrare chiesta a voce: "status" o "settings"; la schermata la legge e la azzera. */
+    val navRequest = MutableStateFlow<String?>(null)
+
     fun reset() {
         _state.value = SessionState()
     }
@@ -105,6 +114,8 @@ object Session {
     fun opened() {
         _closed.value = false
         openedApps.value = emptySet()
+        frontApp.value = null
+        navRequest.value = null
         _state.value = SessionState()
     }
 

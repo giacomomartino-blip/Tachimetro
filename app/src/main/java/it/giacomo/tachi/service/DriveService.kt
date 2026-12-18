@@ -9,6 +9,8 @@ import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -25,6 +27,9 @@ import it.giacomo.tachi.session.Phase
 import it.giacomo.tachi.session.Session
 import it.giacomo.tachi.session.SessionState
 import it.giacomo.tachi.ui.MainActivity
+import it.giacomo.tachi.data.Apps
+import it.giacomo.tachi.voice.Tachi
+import it.giacomo.tachi.voice.VoiceStage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +45,7 @@ class DriveService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var lastNotified: SessionState? = null
+    private var button: FloatingButton? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -71,8 +77,13 @@ class DriveService : Service() {
         it.giacomo.tachi.data.CrashLog.install(this)
         Prefs.load(this)
         createChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(Session.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        goForeground()
         Session.serviceRunning.value = true
+
+        // Tachi e il pulsante fisso vivono solo finché l'app è aperta
+        Tachi.closeApp = { closeEverything() }
+        Tachi.start(this)
+        button = FloatingButton(this, onTap = { Apps.showDashboard(this) }, onLongPress = { Tachi.activate() })
 
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
@@ -90,6 +101,15 @@ class DriveService : Service() {
         scope.launch {
             Prefs.cars.collect { check() }
         }
+        scope.launch {
+            Session.uiVisible.collect { updateButton() }
+        }
+        scope.launch {
+            Tachi.ui.collect { button?.setListening(it.stage == VoiceStage.SPEAKING || it.stage == VoiceStage.LISTENING) }
+        }
+        scope.launch {
+            Prefs.sensitivity.collect { Tachi.restartWake() }
+        }
         main.post(periodic)
     }
 
@@ -97,6 +117,13 @@ class DriveService : Service() {
         when (intent?.action) {
             ACTION_CLOSE -> closeEverything()
             ACTION_STAY -> Session.stayHere()
+            ACTION_REFRESH -> {
+                // permessi forse cambiati: microfono per Tachi, «mostra sopra altre app» per il pulsante
+                goForeground()
+                Tachi.restartWake()
+                updateButton()
+                check()
+            }
             else -> check()
         }
         return START_NOT_STICKY
@@ -113,6 +140,8 @@ class DriveService : Service() {
     }
 
     private fun onState(s: SessionState) {
+        Tachi.setEnabled(Tachi.phaseAllows(s.phase))
+        updateButton()
         when (s.phase) {
             Phase.LEAVING -> {
                 if (lastNotified?.phase != Phase.LEAVING) {
@@ -131,6 +160,26 @@ class DriveService : Service() {
         lastNotified = s
     }
 
+    /** Il pulsante fisso compare solo se davanti c'è un'altra app e l'auto è collegata (o in prova). */
+    private fun updateButton() {
+        val b = button ?: return
+        val want = Tachi.phaseAllows(Session.state.value.phase) && !Session.uiVisible.value && !Session.closed.value
+        if (want) b.show() else b.hide()
+    }
+
+    private fun hasMic() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** Notifica fissa; con il permesso del microfono il servizio può ascoltare anche con un'altra app davanti. */
+    private fun goForeground() {
+        val n = buildNotification(Session.state.value)
+        val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        try {
+            startForeground(NOTIFICATION_ID, n, if (hasMic()) base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else base)
+        } catch (e: Exception) {
+            startForeground(NOTIFICATION_ID, n, base)
+        }
+    }
+
     /** Chiusura completa: la schermata si chiude, il servizio si ferma, la notifica sparisce. */
     private fun closeEverything() {
         Session.requestClose()
@@ -145,6 +194,10 @@ class DriveService : Service() {
     }
 
     override fun onDestroy() {
+        button?.hide()
+        button = null
+        Tachi.stop()
+        Tachi.closeApp = null
         main.removeCallbacksAndMessages(null)
         scope.cancel()
         try { unregisterReceiver(receiver) } catch (e: Exception) { }
@@ -204,11 +257,21 @@ class DriveService : Service() {
         private const val NOTIFICATION_ID = 1
         const val ACTION_CLOSE = "it.giacomo.tachi.CLOSE"
         const val ACTION_STAY = "it.giacomo.tachi.STAY"
+        const val ACTION_REFRESH = "it.giacomo.tachi.REFRESH"
 
         fun start(context: Context) {
             if (!CarLink.hasPermission(context) || Session.closed.value) return
             try {
                 ContextCompat.startForegroundService(context, Intent(context, DriveService::class.java))
+            } catch (e: Exception) {
+            }
+        }
+
+        /** Ricontrolla permessi e pulsante, se il servizio è già attivo. */
+        fun refresh(context: Context) {
+            if (!Session.serviceRunning.value) return
+            try {
+                context.startService(Intent(context, DriveService::class.java).setAction(ACTION_REFRESH))
             } catch (e: Exception) {
             }
         }

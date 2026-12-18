@@ -48,6 +48,11 @@ import it.giacomo.tachi.session.Phase
 import it.giacomo.tachi.session.Session
 import it.giacomo.tachi.theme.AutoTheme
 import it.giacomo.tachi.theme.Sun
+import it.giacomo.tachi.voice.MediaControl
+import it.giacomo.tachi.voice.MediaListener
+import it.giacomo.tachi.voice.Tachi
+import androidx.compose.runtime.mutableStateListOf
+import android.content.ComponentName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,7 +60,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalTime
 
 /** Le schermate raggiungibili oltre a quella principale. */
-private enum class Route { HOME, STATUS, SETTINGS, ADD_CAR, BAR_APPS }
+private enum class Route { HOME, STATUS, SETTINGS, ADD_CAR, BAR_APPS, VOICE, VOICE_TEST }
 
 class MainActivity : ComponentActivity() {
     private val multiWindow = mutableStateOf(false)
@@ -80,8 +85,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Session.uiVisible.value = true
         hideSystemBars()
         startServiceIfReady()
+        DriveService.refresh(this)
+    }
+
+    override fun onStop() {
+        Session.uiVisible.value = false
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -117,6 +129,30 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
 
+    fun hasMic(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    fun hasOverlay(): Boolean = Settings.canDrawOverlays(this)
+
+    /** Accesso alle notifiche: serve solo per mettere in pausa la musica di un'app precisa. */
+    fun openMediaAccess() {
+        val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(this, MediaListener::class.java).flattenToString())
+        try { startActivity(detail) } catch (e: Exception) {
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (e2: Exception) { openAppSettings() }
+        }
+    }
+
+    fun openOverlaySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: Exception) { openAppSettings() }
+    }
+
+    fun openTtsSettings() {
+        try { startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+    }
+
     fun openBluetoothSettings() {
         try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (e: Exception) { }
     }
@@ -131,6 +167,17 @@ class MainActivity : ComponentActivity() {
         val serviceRunning by Session.serviceRunning.collectAsState()
         val opened by Session.openedApps.collectAsState()
         val mapProblem by Session.mapProblem.collectAsState()
+        val voiceUi by Tachi.ui.collectAsState()
+        val voiceSetupDone by Prefs.voiceSetupDone.collectAsState()
+        val voices by Tachi.voices.collectAsState()
+        val ttsReady by Tachi.ttsReady.collectAsState()
+        val modelReady by Tachi.modelReady.collectAsState()
+        val micProblem by Tachi.micProblem.collectAsState()
+        val voiceId by Prefs.voiceId.collectAsState()
+        val voiceRate by Prefs.voiceRate.collectAsState()
+        val sensitivity by Prefs.sensitivity.collectAsState()
+        val testHits by Tachi.testHits.collectAsState()
+        val navRequest by Session.navRequest.collectAsState()
         val inMultiWindow by multiWindow
 
         // al ritorno dalle impostazioni del telefono ricontrollo permessi e Bluetooth
@@ -147,6 +194,9 @@ class MainActivity : ComponentActivity() {
         val hasBt = remember(refresh) { CarLink.hasPermission(this) }
         val hasNotif = remember(refresh) { hasNotifications() }
         val hasLoc = remember(refresh) { hasLocationPermission(this) }
+        val hasMic = remember(refresh) { hasMic() }
+        val hasMedia = remember(refresh) { MediaControl.hasAccess(this) }
+        val hasOverlay = remember(refresh) { hasOverlay() }
         val btOn = remember(refresh, session) { CarLink.isEnabled(this) }
         var locPromptDone by remember { mutableStateOf(Prefs.askedLocation(this)) }
 
@@ -154,6 +204,19 @@ class MainActivity : ComponentActivity() {
         val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
         val locLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
         val enableBt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
+        val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            refresh++
+            DriveService.refresh(this)
+        }
+
+        fun askMic() {
+            if (Prefs.askedMic(this) && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) && !hasMic()) {
+                openAppSettings()
+            } else {
+                Prefs.setAskedMic(this)
+                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
 
         fun askBt() {
             if (Prefs.askedBluetooth(this) && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)) {
@@ -185,6 +248,16 @@ class MainActivity : ComponentActivity() {
         }
 
         var route by rememberSaveable { mutableStateOf(Route.HOME) }
+
+        // pagina chiesta a voce o dal pulsante fisso
+        LaunchedEffect(navRequest) {
+            when (navRequest) {
+                "home" -> route = Route.HOME
+                "status" -> route = Route.STATUS
+                "settings" -> route = Route.SETTINGS
+            }
+            if (navRequest != null) Session.navRequest.value = null
+        }
         val dashboard = setupDone && hasBt && route == Route.HOME && (session.phase == Phase.ACTIVE || session.phase == Phase.TEST)
 
         // ---- tema giorno e notte ----
@@ -255,10 +328,24 @@ class MainActivity : ComponentActivity() {
                 return@CompositionLocalProvider
             }
 
+            // ---- permessi per la voce, chiesti una volta sola ----
+            if (!voiceSetupDone) {
+                VoicePermissionsScreen(
+                    hasMic, hasMedia, hasOverlay,
+                    onMic = ::askMic, onMedia = ::openMediaAccess, onOverlay = ::openOverlaySettings,
+                    onNext = {
+                        Prefs.setVoiceSetupDone(this)
+                        DriveService.refresh(this)
+                    },
+                )
+                return@CompositionLocalProvider
+            }
+
             BackHandler {
                 route = when (route) {
                     Route.HOME -> { moveTaskToBack(true); Route.HOME }
-                    Route.ADD_CAR, Route.BAR_APPS -> Route.SETTINGS
+                    Route.ADD_CAR, Route.BAR_APPS, Route.VOICE -> Route.SETTINGS
+                    Route.VOICE_TEST -> Route.VOICE
                     else -> Route.HOME
                 }
             }
@@ -267,7 +354,8 @@ class MainActivity : ComponentActivity() {
                 Route.STATUS -> {
                     val rows = statusRows(btOn, hasBt, hasNotif, hasLoc, cars, session.phase, session.carName, serviceRunning, mapProblem,
                         fixBt = { enableBt.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
-                        fixBtPerm = ::askBt, fixNotif = ::askNotif, fixLoc = ::askLoc, fixCar = { route = Route.ADD_CAR })
+                        fixBtPerm = ::askBt, fixNotif = ::askNotif, fixLoc = ::askLoc, fixCar = { route = Route.ADD_CAR }) +
+                        voiceRows(hasMic, hasMedia, hasOverlay, modelReady, ttsReady, voices.isNotEmpty(), micProblem, ::askMic)
                     val problems = rows.filterNot { it.ok }
                     val summary = when {
                         problems.isEmpty() -> "Tutto in ordine."
@@ -283,11 +371,50 @@ class MainActivity : ComponentActivity() {
                     theme = themeMode,
                     onTheme = { Prefs.setTheme(this, it) },
                     onBarApps = { route = Route.BAR_APPS },
+                    onVoice = { route = Route.VOICE },
                     onRemove = { Prefs.removeCar(this, it.address) },
                     onAdd = { route = Route.ADD_CAR },
                     onOpenSystem = ::openAppSettings,
                     onBack = { route = Route.HOME },
                 )
+                Route.VOICE -> VoiceSettingsScreen(
+                    voices = voices,
+                    ttsReady = ttsReady,
+                    voiceId = voiceId,
+                    rate = voiceRate,
+                    sensitivity = sensitivity,
+                    onVoice = { Prefs.setVoice(this, it); Tachi.preview("Apro Spotify") },
+                    onRate = { Prefs.setVoiceRate(this, it); Tachi.preview("Apro Spotify") },
+                    onSensitivity = { Prefs.setSensitivity(this, it) },
+                    onListen = { Tachi.preview("Apro Spotify") },
+                    onTest = { route = Route.VOICE_TEST },
+                    onTtsSettings = ::openTtsSettings,
+                    onBack = { route = Route.SETTINGS },
+                )
+                Route.VOICE_TEST -> {
+                    val levels = remember { mutableStateListOf<Float>().apply { repeat(24) { add(0f) } } }
+                    DisposableEffect(Unit) {
+                        Tachi.setTestMode(true)
+                        onDispose { Tachi.setTestMode(false) }
+                    }
+                    LaunchedEffect(Unit) {
+                        Tachi.level.collect { l ->
+                            levels.removeAt(0)
+                            levels.add(l)
+                        }
+                    }
+                    VoiceTestScreen(
+                        hasMic = hasMic,
+                        modelReady = modelReady,
+                        levels = levels.toList(),
+                        hits = testHits,
+                        sensitivity = sensitivity,
+                        onSensitivity = { Prefs.setSensitivity(this, it) },
+                        onReset = { Tachi.resetTest() },
+                        onAskMic = ::askMic,
+                        onBack = { route = Route.VOICE },
+                    )
+                }
                 Route.ADD_CAR -> CarPicker(onboarding = false, cars = cars, onDone = { route = Route.SETTINGS }, onBack = { route = Route.SETTINGS })
                 Route.BAR_APPS -> {
                     val installed by produceState<List<it.giacomo.tachi.data.AppInfo>?>(null) {
@@ -310,6 +437,7 @@ class MainActivity : ComponentActivity() {
                                 bar = bar,
                                 opened = opened,
                                 inMultiWindow = inMultiWindow,
+                                voice = voiceUi,
                             ),
                             DashboardActions(
                                 onAskLocation = ::askLoc,
@@ -317,6 +445,7 @@ class MainActivity : ComponentActivity() {
                                 onHome = { },
                                 onSettings = { route = Route.SETTINGS },
                                 onClose = ::closeApp,
+                                onTalk = { Tachi.activate() },
                             ),
                         )
                     }
@@ -383,6 +512,38 @@ class MainActivity : ComponentActivity() {
             ),
         )
     }
+
+    /** Righe della pagina Stato per la voce. */
+    private fun voiceRows(
+        hasMic: Boolean, hasMedia: Boolean, hasOverlay: Boolean, modelReady: Boolean?, ttsReady: Boolean?, hasVoices: Boolean,
+        micProblem: Boolean, fixMic: () -> Unit,
+    ): List<StatusRow> = listOf(
+        StatusRow("Permesso microfono", if (hasMic) "Concesso" else "Mancante: Tachi non ti sente", hasMic, fixMic),
+        StatusRow("Accesso alle notifiche", if (hasMedia) "Concesso" else "Mancante: «chiudi» non mette in pausa la musica", hasMedia, ::openMediaAccess),
+        StatusRow("Mostra sopra altre app", if (hasOverlay) "Concesso" else "Mancante: niente pulsante fisso", hasOverlay, ::openOverlaySettings),
+        StatusRow(
+            "Ascolto di «Ehi Tachi»",
+            when {
+                !hasMic -> "Serve il permesso del microfono"
+                modelReady == null -> "In preparazione"
+                modelReady == false -> "Non disponibile in questa versione"
+                micProblem -> "Microfono occupato da un'altra app"
+                else -> "Pronto, senza internet"
+            },
+            hasMic && modelReady == true && !micProblem,
+            if (!hasMic) fixMic else null,
+        ),
+        StatusRow(
+            "Voce di Tachi",
+            when {
+                ttsReady == null -> "In preparazione"
+                ttsReady == false || !hasVoices -> "Manca la voce italiana di Google"
+                else -> "Pronta"
+            },
+            ttsReady == true && hasVoices,
+            if (ttsReady == false || (ttsReady == true && !hasVoices)) ::openTtsSettings else null,
+        ),
+    )
 
     @Composable
     private fun CarPicker(onboarding: Boolean, cars: List<Car>, onDone: () -> Unit, onBack: () -> Unit) {

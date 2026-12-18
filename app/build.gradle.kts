@@ -97,6 +97,9 @@ dependencies {
     implementation("com.google.android.libraries.navigation:navigation:7.6.0")
     // come nella vecchia app, dove la mappa funzionava: servizi di posizione di Google
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // «Ehi Tachi» riconosciuto sul telefono, senza internet
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
+    implementation("com.alphacephei:vosk-android:0.3.47@aar")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     testImplementation("junit:junit:4.13.2")

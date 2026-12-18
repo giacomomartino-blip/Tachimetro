@@ -99,7 +99,7 @@ fun PermissionsScreen(
 }
 
 @Composable
-private fun PermissionCard(icon: Int, title: String, sub: String, granted: Boolean, onAsk: () -> Unit) {
+internal fun PermissionCard(icon: Int, title: String, sub: String, granted: Boolean, onAsk: () -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Ico(icon, Col.blue, 26.dp)
@@ -359,7 +359,7 @@ private fun StatusCell(r: StatusRow, modifier: Modifier) {
 }
 
 @Composable
-private fun Header(title: String, onBack: () -> Unit) {
+internal fun Header(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         LogoRow()
         Spacer(Modifier.width(18.dp))
@@ -380,6 +380,7 @@ fun SettingsScreen(
     theme: String,
     onTheme: (String) -> Unit,
     onBarApps: () -> Unit,
+    onVoice: () -> Unit,
     onRemove: (Car) -> Unit,
     onAdd: () -> Unit,
     onOpenSystem: () -> Unit,
@@ -453,15 +454,21 @@ fun SettingsScreen(
                     }
                     Panel(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("VOCE DI TACHI", style = Type.label)
+                            OutlineButton("Voce e sensibilità", Modifier.fillMaxWidth(), minHeight = 46.dp, onClick = onVoice)
+                        }
+                    }
+                    Panel(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("PERMESSI", style = Type.label)
-                            Text("Bluetooth, notifiche e posizione si gestiscono dalle impostazioni del telefono.", style = Type.body.copy(fontSize = 14.sp))
+                            Text("Bluetooth, notifiche, posizione e microfono si gestiscono dalle impostazioni del telefono.", style = Type.body.copy(fontSize = 14.sp))
                             OutlineButton("Apri impostazioni del telefono", Modifier.fillMaxWidth(), color = Col.text, borderColor = Col.borderStrong, minHeight = 46.dp, onClick = onOpenSystem)
                         }
                     }
                     Panel(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("INFORMAZIONI", style = Type.label)
-                            Text("Tachimetro, versione $version · moduli Base e Cruscotto", style = Type.body.copy(fontSize = 14.sp))
+                            Text("Tachimetro, versione $version · moduli Base, Cruscotto e Voce", style = Type.body.copy(fontSize = 14.sp))
                         }
                     }
                 }

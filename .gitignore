@@ -10,3 +10,4 @@ local.properties
 *.jks
 keystore.properties
 maps.properties
+app/src/main/assets/model-it/

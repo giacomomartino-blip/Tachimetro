@@ -48,6 +48,10 @@ import it.giacomo.tachi.BuildConfig
 import it.giacomo.tachi.R
 import it.giacomo.tachi.data.AppInfo
 import it.giacomo.tachi.map.MapController
+import it.giacomo.tachi.voice.VoiceStage
+import it.giacomo.tachi.voice.VoiceUi
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -66,6 +70,7 @@ class DashboardData(
     val bar: List<AppInfo>,
     val opened: Set<String>,
     val inMultiWindow: Boolean,
+    val voice: VoiceUi,
 )
 
 class DashboardActions(
@@ -74,6 +79,8 @@ class DashboardActions(
     val onHome: () -> Unit,
     val onSettings: () -> Unit,
     val onClose: () -> Unit,
+    /** Pressione lunga sul logo: parla con Tachi. */
+    val onTalk: () -> Unit,
 )
 
 @Composable
@@ -129,7 +136,14 @@ private fun MapArea(d: DashboardData, a: DashboardActions, compact: Boolean) {
         }
         // logo in alto a sinistra, e l'avviso della prova senza auto
         Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Col.chip).padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) { LogoRow(small = true) }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Col.chip)
+                    .pointerInput(Unit) { detectTapGestures(onLongPress = { a.onTalk() }) }
+                    .semantics { contentDescription = "Tieni premuto per parlare con Tachi" }
+                    .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            ) { LogoRow(small = true) }
             if (d.test) {
                 Row(
                     Modifier.clip(RoundedCornerShape(12.dp)).background(Col.amberSoft).border(1.dp, Col.warnBorder, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
@@ -170,6 +184,12 @@ private fun MapArea(d: DashboardData, a: DashboardActions, compact: Boolean) {
                 Legend(Color(0xFF3DD68C), "scorrevole")
                 Legend(Color(0xFFF5A524), "rallentato")
                 Legend(Color(0xFFFF5A36), "coda")
+            }
+        }
+        // Tachi ascolta o parla: riquadro al centro della mappa
+        if (d.voice.stage == VoiceStage.LISTENING || d.voice.stage == VoiceStage.SPEAKING) {
+            Box(Modifier.fillMaxSize().background(Col.scrim.copy(alpha = 0.55f)).padding(16.dp), contentAlignment = Alignment.Center) {
+                ListeningPanel(d.voice)
             }
         }
     }
