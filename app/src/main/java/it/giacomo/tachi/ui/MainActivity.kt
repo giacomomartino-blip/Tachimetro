@@ -93,6 +93,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         Session.uiVisible.value = false
+        // con un'altra app davanti la mappa si spegne: Google proverebbe a tenerla viva con un servizio suo,
+        // che Android blocca chiudendo l'app. Si riaccende al ritorno sul cruscotto.
+        if (!isChangingConfigurations) MapController.release()
         super.onStop()
     }
 

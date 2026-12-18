@@ -184,7 +184,7 @@ object WakeRules {
     /** Parole che il riconoscitore sul telefono può restituire, per sensibilità. */
     fun grammar(sensitivity: String): String {
         val base = listOf("ehi tachi", "ehi tacchi", "ehi taxi")
-        val mid = base + listOf("hey tacchi", "e tacchi", "ehi ta chi")
+        val mid = base + listOf("hey tachi", "hey tacchi", "e tacchi", "ehi ta chi")
         val list = when (sensitivity) {
             "low" -> base
             "high" -> mid + listOf("tacchi", "taxi", "tachi")

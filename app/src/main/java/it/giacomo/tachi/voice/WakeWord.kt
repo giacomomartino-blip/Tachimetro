@@ -5,6 +5,8 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
@@ -54,9 +56,24 @@ class WakeWord(private val context: Context) {
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         var rec: AudioRecord? = null
         var r: Recognizer? = null
+        var aec: AcousticEchoCanceler? = null
+        var ns: NoiseSuppressor? = null
         try {
-            rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 8192))
+            // sorgente «conversazione»: il telefono toglie dal microfono la musica che lui stesso suona,
+            // così «Ehi Tachi» si sente anche con la musica accesa
+            rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 8192))
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                rec.release()
+                rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 8192))
+            }
             if (rec.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("microfono")
+            val session = rec.audioSessionId
+            if (AcousticEchoCanceler.isAvailable()) {
+                aec = try { AcousticEchoCanceler.create(session)?.apply { enabled = true } } catch (e: Exception) { null }
+            }
+            if (NoiseSuppressor.isAvailable()) {
+                ns = try { NoiseSuppressor.create(session)?.apply { enabled = true } } catch (e: Exception) { null }
+            }
             r = Recognizer(m, rate.toFloat(), WakeRules.grammar(sensitivity))
             val buf = ShortArray(1600)
             rec.startRecording()
@@ -82,6 +99,8 @@ class WakeWord(private val context: Context) {
             if (running) main.post { onMicError?.invoke() }
             running = false
         } finally {
+            try { aec?.release() } catch (e: Exception) { }
+            try { ns?.release() } catch (e: Exception) { }
             try { rec?.stop() } catch (e: Exception) { }
             try { rec?.release() } catch (e: Exception) { }
             try { r?.close() } catch (e: Exception) { }

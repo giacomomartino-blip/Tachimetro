@@ -132,7 +132,11 @@ object MapController {
             v.onCreate(Bundle())
             val obs = LifecycleEventObserver { _, e ->
                 when (e) {
-                    Lifecycle.Event.ON_START -> v.onStart()
+                    Lifecycle.Event.ON_START -> {
+                        v.onStart()
+                        // al ritorno sul cruscotto la mappa, spenta in secondo piano, riparte
+                        (context as? Activity)?.let { init(it) }
+                    }
                     Lifecycle.Event.ON_RESUME -> v.onResume()
                     Lifecycle.Event.ON_PAUSE -> v.onPause()
                     Lifecycle.Event.ON_STOP -> v.onStop()
