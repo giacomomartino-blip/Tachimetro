@@ -181,6 +181,8 @@ class MainActivity : ComponentActivity() {
         val sensitivity by Prefs.sensitivity.collectAsState()
         val testHits by Tachi.testHits.collectAsState()
         val navRequest by Session.navRequest.collectAsState()
+        val wakeOn by Tachi.wakeOn.collectAsState()
+        val lastHeard by Tachi.lastHeard.collectAsState()
         val inMultiWindow by multiWindow
 
         // al ritorno dalle impostazioni del telefono ricontrollo permessi e Bluetooth
@@ -411,6 +413,7 @@ class MainActivity : ComponentActivity() {
                         modelReady = modelReady,
                         levels = levels.toList(),
                         hits = testHits,
+                        heard = lastHeard,
                         sensitivity = sensitivity,
                         onSensitivity = { Prefs.setSensitivity(this, it) },
                         onReset = { Tachi.resetTest() },
@@ -441,6 +444,7 @@ class MainActivity : ComponentActivity() {
                                 opened = opened,
                                 inMultiWindow = inMultiWindow,
                                 voice = voiceUi,
+                                wakeOn = wakeOn,
                             ),
                             DashboardActions(
                                 onAskLocation = ::askLoc,

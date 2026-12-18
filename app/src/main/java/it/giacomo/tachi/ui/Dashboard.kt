@@ -71,6 +71,8 @@ class DashboardData(
     val opened: Set<String>,
     val inMultiWindow: Boolean,
     val voice: VoiceUi,
+    /** Il microfono aspetta «Ehi Tachi». */
+    val wakeOn: Boolean,
 )
 
 class DashboardActions(
@@ -144,6 +146,16 @@ private fun MapArea(d: DashboardData, a: DashboardActions, compact: Boolean) {
                     .semantics { contentDescription = "Tieni premuto per parlare con Tachi" }
                     .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             ) { LogoRow(small = true) }
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(Col.chip).padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Ico(R.drawable.ic_mic, if (d.wakeOn) Col.amberInk else Col.faint, 16.dp)
+                Text(
+                    if (d.wakeOn) "«Ehi Tachi»" else "Microfono spento",
+                    style = Type.itemSub.copy(color = if (d.wakeOn) Col.amberInk else Col.muted, fontWeight = FontWeight.SemiBold),
+                )
+            }
             if (d.test) {
                 Row(
                     Modifier.clip(RoundedCornerShape(12.dp)).background(Col.amberSoft).border(1.dp, Col.warnBorder, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp),

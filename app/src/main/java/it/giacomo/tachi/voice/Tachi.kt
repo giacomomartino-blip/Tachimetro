@@ -43,6 +43,12 @@ object Tachi {
     val testHits = MutableStateFlow<List<Long>>(emptyList())
     val level = MutableStateFlow(0f)
 
+    /** Vero mentre il microfono aspetta «Ehi Tachi». */
+    val wakeOn = MutableStateFlow(false)
+
+    /** Ultime parole sentite dal riconoscimento di «Ehi Tachi». */
+    val lastHeard = MutableStateFlow("")
+
     /** Chiude Tachimetro del tutto (lo imposta il servizio). */
     var closeApp: (() -> Unit)? = null
 
@@ -75,8 +81,10 @@ object Tachi {
         wake = WakeWord(c).apply {
             onWake = { heard() }
             onLevel = { level.value = it }
+            onText = { lastHeard.value = it }
             onMicError = {
                 micProblem.value = true
+                wakeOn.value = false
                 // un'altra app ha il microfono (una chiamata, un altro assistente): riprovo tra poco
                 main.postDelayed({ refreshWake() }, 5_000)
             }
@@ -99,6 +107,7 @@ object Tachi {
         ctx = null
         busy = false
         enabled = false
+        wakeOn.value = false
         ui.value = VoiceUi(VoiceStage.OFF)
     }
 
@@ -123,6 +132,7 @@ object Tachi {
     /** Sensibilità o permesso cambiati: riparte l'ascolto con le nuove regole. */
     fun restartWake() {
         wake?.stop()
+        wakeOn.value = false
         refreshWake()
     }
 
@@ -142,6 +152,7 @@ object Tachi {
         retried = false
         confirmClose = false
         wake?.stop()
+        wakeOn.value = false
         requestFocus()
         say("Dimmi") { listen() }
     }
@@ -165,6 +176,7 @@ object Tachi {
         } else if (!shouldRun && w.isRunning) {
             w.stop()
         }
+        wakeOn.value = w.isRunning
         if (!busy) ui.value = VoiceUi(if (shouldRun) VoiceStage.WAITING else VoiceStage.OFF)
     }
 

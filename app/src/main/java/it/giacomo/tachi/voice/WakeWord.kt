@@ -22,6 +22,8 @@ import kotlin.math.sqrt
 class WakeWord(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var running = false
+    /** Ogni avvio ha il suo numero: un ascolto vecchio che non si è ancora fermato non disturba quello nuovo. */
+    @Volatile private var gen = 0
     private var thread: Thread? = null
 
     /** Chiamato sul thread principale quando sente la parola di attivazione. */
@@ -29,6 +31,9 @@ class WakeWord(private val context: Context) {
 
     /** Volume del microfono da 0 a 1, circa dieci volte al secondo. */
     var onLevel: ((Float) -> Unit)? = null
+
+    /** Le parole che sente in questo momento, per la pagina di prova. */
+    var onText: ((String) -> Unit)? = null
 
     /** Il microfono non si apre: di solito manca il permesso o un'altra app lo sta usando. */
     var onMicError: (() -> Unit)? = null
@@ -39,7 +44,8 @@ class WakeWord(private val context: Context) {
         val m = model ?: return
         if (running) return
         running = true
-        thread = Thread({ loop(m, sensitivity) }, "tachi-ascolto").also { it.start() }
+        val my = ++gen
+        thread = Thread({ loop(m, sensitivity, my) }, "tachi-ascolto").also { it.start() }
     }
 
     /** Ferma l'ascolto e aspetta che il microfono sia libero. */
@@ -51,7 +57,7 @@ class WakeWord(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    private fun loop(m: Model, sensitivity: String) {
+    private fun loop(m: Model, sensitivity: String, my: Int) {
         val rate = 16000
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         var rec: AudioRecord? = null
@@ -78,7 +84,8 @@ class WakeWord(private val context: Context) {
             val buf = ShortArray(1600)
             rec.startRecording()
             var quietUntil = 0L
-            while (running) {
+            var lastText = ""
+            while (running && my == gen) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n <= 0) continue
                 var sum = 0.0
@@ -88,16 +95,22 @@ class WakeWord(private val context: Context) {
 
                 val finished = r.acceptWaveForm(buf, n)
                 val text = field(if (finished) r.result else r.partialResult, if (finished) "text" else "partial")
+                if (text.isNotBlank() && text != lastText) {
+                    lastText = text
+                    onText?.let { cb -> main.post { cb(text) } }
+                }
                 val now = System.currentTimeMillis()
                 if (now > quietUntil && WakeRules.isWake(text, !finished, sensitivity)) {
                     r.reset()
                     quietUntil = now + 1500
-                    main.post { if (running) onWake?.invoke() }
+                    main.post { if (running && my == gen) onWake?.invoke() }
                 }
             }
         } catch (e: Throwable) {
-            if (running) main.post { onMicError?.invoke() }
-            running = false
+            if (my == gen) {
+                if (running) main.post { onMicError?.invoke() }
+                running = false
+            }
         } finally {
             try { aec?.release() } catch (e: Exception) { }
             try { ns?.release() } catch (e: Exception) { }

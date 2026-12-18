@@ -279,6 +279,7 @@ fun VoiceTestScreen(
     modelReady: Boolean?,
     levels: List<Float>,
     hits: List<Long>,
+    heard: String,
     sensitivity: String,
     onSensitivity: (String) -> Unit,
     onReset: () -> Unit,
@@ -315,6 +316,12 @@ fun VoiceTestScreen(
                                 )
                             }
                         }
+                        Text(
+                            if (heard.isBlank()) "Sento: …" else "Sento: «$heard»",
+                            style = Type.itemSub.copy(color = Col.text),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Text("SENSIBILITÀ", style = Type.label)
                         Chips(LEVELS, sensitivity, onSensitivity)
                     }
